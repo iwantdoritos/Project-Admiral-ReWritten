@@ -1,0 +1,788 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Project Admiral: Rewrite</title>
+
+<!-- Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&family=Poppins:wght@300;400;600;700&family=IBM+Plex+Sans:wght@300;400;600;700&family=Montserrat:wght@300;400;600;700&family=Roboto+Slab:wght@300;400;600&family=Playfair+Display:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+  :root{
+    --bg-a:#030416;
+    --bg-b:#071229;
+    --panel: rgba(255,255,255,0.03);
+    --accent:#00d4c4;
+    --accent-2:#ffd54d;
+    --muted:#9fb0c8;
+    --glass: rgba(255,255,255,0.03);
+    --nav-w: 260px;
+    --radius: 14px;
+    --ease: cubic-bezier(.2,.9,.25,1);
+    --shadow-lg: 0 28px 80px rgba(2,6,12,0.65);
+    --app-font: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    --app-font-size: 16px;
+    --syn-text-color: #072b66; /* dark blue for submerged synonyms */
+  }
+
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:var(--app-font);
+    font-size:var(--app-font-size);
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+    color:#e9f5ff;
+    background:
+      radial-gradient(900px 400px at 10% 10%, rgba(0,212,196,0.02), transparent 6%),
+      radial-gradient(700px 300px at 90% 90%, rgba(255,213,77,0.01), transparent 6%),
+      linear-gradient(180deg,var(--bg-a),var(--bg-b));
+    overflow:hidden;
+  }
+
+  /* Boot screen */
+  .boot-screen{
+    position:fixed; inset:0; z-index:9999; display:grid; place-items:center;
+    background:linear-gradient(180deg, rgba(0,0,0,0.36), rgba(0,0,0,0.62));
+    backdrop-filter: blur(4px) saturate(120%);
+  }
+  .boot-brand{ z-index:3; text-align:center; user-select:none }
+  .boot-brand h1{ margin:0; font-weight:800; font-size:20px; color:var(--accent-2); letter-spacing:1.5px; text-shadow:0 8px 28px rgba(0,0,0,0.6) }
+  .boot-brand p{ margin-top:8px; color:var(--muted); font-size:13px }
+
+  .boot-water{
+    position:absolute; left:0; right:0; bottom:0; height:0%;
+    background: linear-gradient(180deg, rgba(6,60,120,0.98), rgba(2,12,28,0.99));
+    z-index:2; transform-origin:bottom;
+    animation:bootFill 3200ms var(--ease) forwards 380ms;
+    overflow:hidden; box-shadow: inset 0 -40px 120px rgba(0,0,0,0.6);
+  }
+  .boot-water::before, .boot-water::after{
+    content:""; position:absolute; left:-30%; right:-30%; top:-10%; bottom:-10%;
+    background-repeat: repeat-x; opacity:0.12; mix-blend-mode:screen; pointer-events:none;
+  }
+  .boot-water::before{ background-image: linear-gradient(90deg, rgba(255,255,255,0.02) 0%, rgba(255,255,255,0) 100%); background-size:260px 60px; animation:waveMove 8s linear infinite; }
+  .boot-water::after{ background-image: radial-gradient(circle at 20% 20%, rgba(255,255,255,0.03), transparent 12%); background-size:220px 60px; opacity:0.06; animation:waveMove 11s linear infinite reverse; }
+  @keyframes bootFill{0%{height:0%}60%{height:45%}100%{height:100%}}
+  @keyframes waveMove{from{background-position:0 0}to{background-position:1000px 0}}
+
+  /* App layout */
+  .app{ display:grid; grid-template-columns: var(--nav-w) 1fr; height:100vh; gap:0; transition:all 360ms var(--ease); opacity:0; transform:translateY(6px); }
+  .app.revealed{ opacity:1; transform:none }
+
+  /* Left nav */
+  nav.left{
+    width:var(--nav-w);
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-right:1px solid rgba(255,255,255,0.03);
+    padding:22px;
+    display:flex;
+    flex-direction:column;
+    gap:18px;
+    position:relative;
+    backdrop-filter: blur(6px) saturate(120%);
+  }
+  .brand{ display:flex; gap:12px; align-items:center }
+  .logo{ width:52px;height:52px;border-radius:10px; display:grid; place-items:center; font-weight:800; color:#062425; background:linear-gradient(135deg,var(--accent),#269a92); box-shadow:0 12px 36px rgba(41,182,164,0.08), inset 0 -6px 18px rgba(0,0,0,0.12) }
+  .brand .title{ font-weight:800; font-size:14px; color:var(--accent-2) }
+  .brand .sub{ font-size:12px; color:var(--muted) }
+
+  .nav-list{ margin-top:6px; display:flex; flex-direction:column; gap:8px; position:relative }
+  .nav-indicator{ position:absolute; left:8px; width:6px; border-radius:8px; background: linear-gradient(180deg,var(--accent),var(--accent-2)); box-shadow:0 12px 30px rgba(0,0,0,0.45); opacity:0.96; transition:transform 420ms var(--ease), height 220ms var(--ease); }
+
+  .nav-item{ display:flex; gap:12px; align-items:center; padding:12px; border-radius:12px; cursor:pointer; color:var(--muted); font-weight:700; user-select:none; transition: transform 260ms var(--ease), background 260ms var(--ease), color 260ms var(--ease); }
+  .nav-item .inner{ display:flex; gap:12px; align-items:center; width:100% }
+  .nav-item .icon{ width:44px; height:44px; display:grid; place-items:center; border-radius:10px; background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent); transition: transform 320ms var(--ease), background 320ms var(--ease); }
+  .nav-item .label{ font-weight:700; }
+  .nav-item:hover{ transform:translateX(8px); color:var(--accent); background:linear-gradient(90deg, rgba(0,212,196,0.03), rgba(255,213,77,0.01)); box-shadow:0 18px 40px rgba(2,6,12,0.35); }
+  .nav-item:hover .icon{ transform:translateX(8px) scale(1.06); background:linear-gradient(90deg, rgba(0,212,196,0.06), rgba(255,213,77,0.02)); }
+  .nav-item.active{ background:linear-gradient(90deg, rgba(0,212,196,0.05), rgba(255,213,77,0.02)); color:var(--accent); transform:none; }
+
+  .meta{ margin-top:auto; color:var(--muted); font-size:12px }
+
+  /* Main content */
+  main.content{ padding:28px; position:relative; overflow:auto; height:100vh; }
+  section.app-section{ display:none; min-height:100%; opacity:0; transform:translateY(8px) scale(.997); transition: opacity 360ms var(--ease), transform 360ms var(--ease) }
+  section.app-section.visible{ display:block; opacity:1; transform:none }
+
+  .anim-enter{ animation:sectionEnter 420ms var(--ease) forwards }
+  .anim-exit{ animation:sectionExit 320ms var(--ease) forwards }
+  @keyframes sectionEnter{ from{opacity:0; transform:translateY(12px) scale(.996)} to{opacity:1; transform:none} }
+  @keyframes sectionExit{ from{opacity:1; transform:none} to{opacity:0; transform:translateY(-8px) scale(.998)} }
+
+  .hero{ background: linear-gradient(180deg, rgba(255,255,255,0.02), transparent); border-radius:12px; padding:22px; display:flex; align-items:center; gap:18px; position:relative; overflow:visible; box-shadow:0 12px 40px rgba(2,6,12,0.45) }
+  .hero h2{ margin:0; font-size:20px }
+  .hero p{ margin:6px 0 0 0; color:var(--muted) }
+
+  .panel{ background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent); padding:16px; border-radius:12px; border:1px solid rgba(255,255,255,0.02); margin-top:18px }
+
+  /* Wave stage */
+  #home{ position:relative; padding-bottom:240px; min-height:380px; }
+  .wave-stage{ position:absolute; left:0; right:0; bottom:18px; height:220px; pointer-events:none; z-index:2; overflow:visible; }
+
+  .wave-svg{ width:100%; height:100%; display:block; }
+
+  .layer{ pointer-events:none; transition: transform 0.18s linear; }
+
+  /* SVG text: submerged words (dark blue) */
+  .wave-text{
+    fill: var(--syn-text-color);
+    font-weight:700;
+    font-size:14px;
+    text-anchor:middle;
+    user-select:none;
+    cursor:pointer;
+    stroke: rgba(255,255,255,0.06);
+    stroke-width:0.6px;
+    pointer-events:auto;
+    transition: transform 180ms ease, opacity 220ms ease;
+  }
+  .wave-text:hover{ transform: translateY(-6px) scale(1.03); fill:#041f4a; filter: drop-shadow(0 6px 18px rgba(0,40,90,0.12)); }
+
+  /* Tooltip */
+  .syn-tooltip{ position:fixed; z-index:1200; background:linear-gradient(180deg, rgba(2,10,20,0.98), rgba(6,18,34,0.98)); color:#dff8ff; padding:10px 12px; border-radius:10px; font-size:13px; box-shadow:0 18px 50px rgba(0,0,0,0.6); border:1px solid rgba(255,255,255,0.03); display:none; pointer-events:auto; }
+
+  /* Games, modal, selects — kept same as before */
+  .games-grid{ display:grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap:12px; margin-top:12px }
+  .game-card{ display:flex; flex-direction:column; gap:8px; padding:8px; border-radius:10px; background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent); border:1px solid rgba(255,255,255,0.02); cursor:pointer; transition: transform 260ms var(--ease), box-shadow 260ms var(--ease); text-align:center; }
+  .game-card img{ width:100%; height:96px; object-fit:cover; border-radius:8px; display:block }
+  .game-card:hover{ transform:translateY(-6px); box-shadow:0 18px 40px rgba(2,6,12,0.45) }
+  .game-card .label{ color:var(--muted); font-weight:700; font-size:13px }
+
+  .iframe-modal{ position:fixed; inset:0; display:none; z-index:1400; align-items:center; justify-content:center; background:linear-gradient(180deg, rgba(2,6,12,0.6), rgba(2,6,12,0.86)); padding:24px; }
+  .iframe-modal.open{ display:flex; }
+  .iframe-box{ width:calc(100% - 96px); max-width:1160px; height:72vh; background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); border-radius:12px; overflow:hidden; display:flex; flex-direction:column; border:1px solid rgba(255,255,255,0.02); box-shadow:0 36px 90px rgba(2,6,12,0.7) }
+  .iframe-toolbar{ display:flex; gap:8px; align-items:center; padding:10px 12px; background:linear-gradient(180deg, rgba(255,255,255,0.01), transparent); border-bottom:1px solid rgba(255,255,255,0.02) }
+  .tool-btn{ appearance:none; border:0; background:rgba(255,255,255,0.02); color:var(--muted); padding:8px 10px; border-radius:8px; cursor:pointer; font-weight:700; }
+  .tool-btn:hover{ background:rgba(255,255,255,0.035); color:var(--accent) }
+  .iframe-wrapper{ flex:1; background:#000; display:flex; align-items:stretch; }
+  .iframe-wrapper iframe{ width:100%; height:100%; border:0; background:#000; }
+
+  .custom-select{ position:relative; }
+  .cs-toggle{ padding:10px 12px; border-radius:10px; background:rgba(255,255,255,0.02); border:1px solid rgba(255,255,255,0.04); cursor:pointer; color:var(--muted); display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .cs-list{ position:absolute; left:0; right:0; margin-top:8px; background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01)); box-shadow:0 18px 60px rgba(2,6,12,0.6); border-radius:10px; padding:8px; border:1px solid rgba(255,255,255,0.04); display:none; z-index:2000; max-height:260px; overflow:auto; }
+  .cs-list.open{ display:block; }
+  .cs-item{ padding:8px; border-radius:8px; display:flex; gap:12px; align-items:center; cursor:pointer; color:var(--muted); }
+  .cs-item:hover{ background:rgba(255,255,255,0.02); color:var(--accent) }
+
+  @media (max-width:900px){
+    .app{ grid-template-columns:72px 1fr }
+    nav.left{ padding:14px }
+    .brand .title{ display:none }
+    .nav-item .label{ display:none }
+    #home{ padding-bottom:160px }
+    .wave-stage{ height:160px; bottom:12px }
+  }
+</style>
+</head>
+<body>
+
+<!-- Boot screen -->
+<div class="boot-screen" id="bootScreen" aria-hidden="false">
+  <div class="boot-brand" aria-hidden="true">
+    <h1>PROJECT ADMIRAL: REWRITE</h1>
+    <p>Boot sequence initiated — environment stabilizing</p>
+  </div>
+  <div class="boot-water" id="bootWater" aria-hidden="true"></div>
+</div>
+
+<div class="app" id="app" aria-hidden="true">
+  <!-- Left nav -->
+  <nav class="left" role="navigation" aria-label="Main">
+    <div class="brand">
+      <div class="logo">PA</div>
+      <div>
+        <div class="title">Project Admiral</div>
+        <div class="sub">Rewrite</div>
+      </div>
+    </div>
+
+    <div class="nav-list" role="list" id="navList">
+      <div id="navIndicator" class="nav-indicator" aria-hidden="true"></div>
+
+      <div class="nav-item active" data-target="home" role="listitem" tabindex="0">
+        <div class="inner"><div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l9 8h-3v8H6v-8H3l9-8z"/></svg></div><div class="label">Home</div></div>
+      </div>
+
+      <div class="nav-item" data-target="games" role="listitem" tabindex="0">
+        <div class="inner"><div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 7h12a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-3a1 1 0 0 1-1-1v-6h-4v6a1 1 0 0 1-1 1H6a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3z"/></svg></div><div class="label">Games</div></div>
+      </div>
+
+      <div class="nav-item" data-target="customise" role="listitem" tabindex="0">
+        <div class="inner"><div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 9.95 11.12c-.2-1.8-1.87-3.12-3.73-3.12-1.3 0-2.3.9-2.73 1.7-.24.46-.7.8-1.2.8H12c-2.76 0-5-2.24-5-5V6a1 1 0 0 1 1-1h2.35C11.21 5 11.6 4 12 2z"/></svg></div><div class="label">Customise</div></div>
+      </div>
+
+      <div class="nav-item" data-target="settings" role="listitem" tabindex="0">
+        <div class="inner"><div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19.43 12.98c.04-.32.07-.66.07-.98s-.03-.66-.07-.98l2.11-1.65a.5.5 0 0 0 .12-.64l-2-3.46a.5.5 0 0 0-.6-.22l-2.49 1a7.03 7.03 0 0 0-1.7-.99l-.38-2.65A.5.5 0 0 0 13 2h-4a.5.5 0 0 0-.5.43l-.38 2.65c-.6.24-1.16.56-1.7.99l-2.49-1a.5.5 0 0 0-.6.22l-2 3.46a.5.5 0 0 0 .12.64L4.57 11c-.04.32-.07.66-.07.98s.03.66.07.98L2.46 14.6a.5.5 0 0 0-.12.64l2 3.46c.14.24.43.34.69.22l2.49-1c.54.43 1.1.75 1.7.99l.38 2.65c.05.27.27.43.5.43h4c.23 0 .45-.16.5-.43l.38-2.65c.6-.24 1.16-.56 1.7-.99l2.49 1c.26.11.55.02.69-.22l2-3.46a.5.5 0 0 0-.12-.64l-2.11-1.65zM12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7z"/></svg></div><div class="label">Settings</div></div>
+      </div>
+    </div>
+
+    <div class="meta">Signed in as <strong style="color:var(--accent)">@iwantdoritos</strong></div>
+  </nav>
+
+  <!-- Main content -->
+  <main class="content" id="mainContent">
+    <!-- HOME -->
+    <section id="home" class="app-section visible" aria-labelledby="homeTitle">
+      <div class="hero">
+        <div class="info" style="flex:1">
+          <h2 id="homeTitle">Project Admiral: Rewrite</h2>
+          <p>Synonyms for "perfection" are carried inside the light-blue waves. They appear individually and float with the motion of the water — click for a definition.</p>
+          <div style="margin-top:12px;display:flex;gap:10px">
+            <button class="tool-btn" id="openGames">Browse Games</button>
+            <button class="tool-btn" id="openCustom">Customise</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Wave stage -->
+      <div class="wave-stage" id="waveStage" aria-hidden="false">
+        <svg class="wave-svg" id="waveSvg" viewBox="0 0 1400 200" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="false">
+          <defs>
+            <linearGradient id="gradFront" x1="0" x2="1">
+              <stop offset="0" stop-color="#00bfff" stop-opacity="0.96"/>
+              <stop offset="1" stop-color="#66e0ff" stop-opacity="0.96"/>
+            </linearGradient>
+            <linearGradient id="gradMid" x1="0" x2="1">
+              <stop offset="0" stop-color="#00c6ff" stop-opacity="0.85"/>
+              <stop offset="1" stop-color="#57d9ff" stop-opacity="0.85"/>
+            </linearGradient>
+            <clipPath id="waterClip">
+              <path id="clipPath" d="M0,140 L1400,140 L1400,200 L0,200 Z" />
+            </clipPath>
+          </defs>
+
+          <!-- words group clipped by water surface -->
+          <g id="wordsGroup" clip-path="url(#waterClip)"></g>
+
+          <!-- wave layers above -->
+          <path id="waveBack" class="layer back" d="" fill="rgba(0,150,255,0.12)"></path>
+          <path id="waveMid"  class="layer mid"  d="" fill="url(#gradMid)"></path>
+          <path id="waveFront"class="layer front" d="" fill="url(#gradFront)"></path>
+        </svg>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin-top:0">Overview</h3>
+        <p style="color:var(--muted);margin:0">Everything is client-side. Use Customise to adjust fonts, colors and wave intensity. Click words inside the water to read short definitions.</p>
+      </div>
+    </section>
+
+    <!-- GAMES -->
+    <section id="games" class="app-section" aria-labelledby="gamesTitle" style="display:none">
+      <h2 id="gamesTitle">Games</h2>
+      <div class="panel" style="margin-top:12px">
+        <p style="color:var(--muted);margin:0 0 12px 0">Click any game tile to open its embed (placeholder URLs).</p>
+        <div class="games-grid" id="gamesGrid"></div>
+      </div>
+    </section>
+
+    <!-- CUSTOMISE -->
+    <section id="customise" class="app-section" aria-labelledby="customiseTitle" style="display:none">
+      <h2 id="customiseTitle">Customise</h2>
+      <div class="panel" style="margin-top:12px">
+        <div style="display:flex;gap:12px">
+          <div style="flex:1">
+            <label style="display:block;font-weight:700">Accent Color</label>
+            <input id="accentColor" type="color" value="#00d4c4" style="margin-top:8px"/>
+          </div>
+          <div style="flex:1">
+            <label style="display:block;font-weight:700">Accent 2</label>
+            <input id="accent2Color" type="color" value="#ffd54d" style="margin-top:8px"/>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:12px;margin-top:12px">
+          <div style="flex:1">
+            <label style="display:block;font-weight:700">Background</label>
+            <select id="bgSelect" style="margin-top:8px;padding:8px;border-radius:8px;background:transparent;color:inherit;border:1px solid rgba(255,255,255,0.04)">
+              <option value="default">Default (navy)</option>
+              <option value="sunset">Sunset</option>
+              <option value="purple">Deep Purple</option>
+              <option value="teal">Teal Glow</option>
+            </select>
+          </div>
+
+          <div style="flex:1">
+            <label style="display:block;font-weight:700">Font</label>
+            <div class="custom-select" id="fontCustom">
+              <div class="cs-toggle" tabindex="0" role="button" aria-haspopup="listbox" aria-expanded="false">
+                <div style="display:flex;gap:8px;align-items:center"><div class="cs-preview" id="fontPreview" style="font-family:var(--app-font)">Aa</div><div id="fontSelected">Inter (default)</div></div>
+                <div class="cs-caret">▾</div>
+              </div>
+              <div class="cs-list" role="listbox" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:12px;margin-top:12px">
+          <div style="flex:1">
+            <label style="display:block;font-weight:700">Font size: <span id="fontSizeLabel">16</span>px</label>
+            <input id="fontSize" type="range" min="12" max="20" value="16" style="width:100%; margin-top:8px"/>
+          </div>
+          <div style="flex:1">
+            <label style="display:block;font-weight:700">Wave intensity</label>
+            <input id="waveOpacity" type="range" min="20" max="100" value="88" style="width:100%; margin-top:8px"/>
+          </div>
+        </div>
+
+        <div style="margin-top:12px;color:var(--muted)">Session-only changes.</div>
+      </div>
+    </section>
+
+    <!-- SETTINGS -->
+    <section id="settings" class="app-section" aria-labelledby="settingsTitle" style="display:none">
+      <h2 id="settingsTitle">Settings</h2>
+      <div class="panel" style="margin-top:12px">
+        <div style="display:flex;gap:12px;align-items:center">
+          <label style="display:flex;gap:12px;align-items:center">
+            <div class="toggle on" id="bootToggle" style="width:48px;height:26px;background:rgba(255,255,255,0.06);border-radius:999px;padding:3px;cursor:pointer"><div class="knob" style="width:20px;height:20px;background:#fff;border-radius:50%;transition:transform 180ms;transform:translateX(22px)"></div></div>
+            <div style="font-weight:700">Show boot sequence</div>
+          </label>
+        </div>
+        <div style="margin-top:8px;color:var(--muted);font-size:13px">Preferences are session-only in this demo.</div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Iframe modal -->
+<div class="iframe-modal" id="iframeModal" aria-hidden="true" role="dialog" aria-modal="true">
+  <div class="iframe-box" role="document">
+    <div class="iframe-toolbar">
+      <button class="tool-btn" id="btnClose">✕ Close</button>
+      <button class="tool-btn" id="btnFull">⤢ Fullscreen</button>
+      <div style="flex:1"></div>
+      <div style="color:var(--muted);font-weight:700" id="gameLabel">Game</div>
+    </div>
+    <div class="iframe-wrapper">
+      <iframe id="gameFrame" src="about:blank" title="Game embed" sandbox="allow-same-origin allow-scripts allow-forms allow-pointer-lock allow-popups"></iframe>
+    </div>
+  </div>
+</div>
+
+<!-- Tooltip -->
+<div id="synTooltip" class="syn-tooltip" aria-hidden="true"></div>
+
+<script>
+/* Fixes applied:
+   - Ensure the clipPath is updated immediately so words are clipped correctly.
+   - Place words on the water (slightly below the surface) so they are visible inside the light-blue wave.
+   - Words are given per-word horizontal speed so they are carried horizontally and loop across.
+   - Words are staggered when appearing so they show individually.
+   - Kept all other features (nav, games + modal, customisation).
+*/
+
+(function(){
+  // --- Nav and sections ---
+  const navItems = Array.from(document.querySelectorAll('.nav-item'));
+  const sections = Array.from(document.querySelectorAll('.app-section'));
+  const navList = document.getElementById('navList');
+  const navIndicator = document.getElementById('navIndicator');
+
+  let active = 'home';
+  function positionIndicator(targetEl, animate = true){
+    if(!targetEl) return;
+    const rect = targetEl.getBoundingClientRect();
+    const listRect = navList.getBoundingClientRect();
+    const offsetY = rect.top - listRect.top;
+    navIndicator.style.height = `${Math.max(40, rect.height)}px`;
+    navIndicator.style.transform = `translateY(${offsetY}px)`;
+    if(!animate) navIndicator.style.transition = 'none';
+    else navIndicator.style.transition = 'transform 420ms var(--ease), height 220ms var(--ease)';
+    if(!animate) setTimeout(()=> navIndicator.style.transition = '', 30);
+  }
+
+  function setActiveNav(id){
+    navItems.forEach(n => {
+      const is = n.dataset.target === id;
+      n.classList.toggle('active', is);
+      n.setAttribute('aria-current', is ? 'page' : 'false');
+    });
+    const el = navItems.find(n => n.dataset.target === id);
+    positionIndicator(el);
+  }
+
+  function showSection(id){
+    if(id === active) return;
+    const cur = document.getElementById(active);
+    const next = document.getElementById(id);
+    if(!next) return;
+    cur.classList.remove('visible');
+    cur.classList.add('anim-exit');
+    cur.addEventListener('animationend', function onExit(){
+      cur.classList.remove('anim-exit');
+      cur.style.display = 'none';
+      cur.removeEventListener('animationend', onExit);
+      next.style.display = 'block';
+      next.classList.add('anim-enter');
+      requestAnimationFrame(()=> next.classList.add('visible'));
+      next.addEventListener('animationend', function onEnter(){
+        next.classList.remove('anim-enter');
+        next.removeEventListener('animationend', onEnter);
+      });
+    });
+    setActiveNav(id);
+    active = id;
+  }
+  navItems.forEach(n => {
+    n.addEventListener('click', ()=> showSection(n.dataset.target));
+    n.addEventListener('keydown', (e)=> { if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showSection(n.dataset.target); } });
+  });
+
+  // initial
+  sections.forEach(s => {
+    if(s.id !== active) s.style.display = 'none';
+    else { s.style.display = 'block'; s.classList.add('visible'); }
+  });
+  setTimeout(()=> {
+    const el = navItems.find(n => n.dataset.target === active);
+    positionIndicator(el, false);
+  }, 50);
+
+  // --- Games grid + modal ---
+  const gamesGrid = document.getElementById('gamesGrid');
+  const iframeModal = document.getElementById('iframeModal');
+  const gameFrame = document.getElementById('gameFrame');
+  const gameLabel = document.getElementById('gameLabel');
+  const btnClose = document.getElementById('btnClose');
+  const btnFull = document.getElementById('btnFull');
+
+  function makeGameCard(i){
+    const btn = document.createElement('button');
+    btn.className = 'game-card';
+    btn.type = 'button';
+    btn.setAttribute('role','listitem');
+    const seed = encodeURIComponent('pa-game-'+i);
+    const img = document.createElement('img');
+    img.alt = 'Game ' + (i+1);
+    img.src = 'https://picsum.photos/seed/'+seed+'/640/360';
+    const lbl = document.createElement('div');
+    lbl.className = 'label';
+    lbl.textContent = 'Game ' + (i+1);
+    btn.appendChild(img);
+    btn.appendChild(lbl);
+    const url = 'https://example.com/?game=' + (i+1);
+    btn.addEventListener('click', ()=> openGame(url, 'Game ' + (i+1)));
+    return btn;
+  }
+  for(let i=0;i<40;i++) gamesGrid.appendChild(makeGameCard(i));
+
+  function openGame(url, title){
+    gameLabel.textContent = title;
+    iframeModal.classList.add('open');
+    iframeModal.setAttribute('aria-hidden','false');
+    setTimeout(()=> gameFrame.src = url, 80);
+    document.body.style.overflow = 'hidden';
+  }
+  function closeGame(){
+    iframeModal.classList.remove('open');
+    iframeModal.setAttribute('aria-hidden','true');
+    try{ gameFrame.src = 'about:blank'; }catch(e){}
+    document.body.style.overflow = '';
+    if(document.fullscreenElement) document.exitFullscreen().catch(()=>{});
+  }
+  btnClose.addEventListener('click', closeGame);
+  iframeModal.addEventListener('click', (ev)=> { if(ev.target === iframeModal) closeGame(); });
+  window.addEventListener('keydown', (e)=> { if(e.key === 'Escape' && iframeModal.classList.contains('open')) closeGame(); });
+  btnFull.addEventListener('click', async ()=> {
+    const el = document.querySelector('.iframe-box');
+    if(!document.fullscreenElement){ try{ await el.requestFullscreen(); }catch(e){ console.warn(e) } } else { await document.exitFullscreen().catch(()=>{}); }
+  });
+
+  document.getElementById('openGames').addEventListener('click', ()=> showSection('games'));
+  document.getElementById('openCustom').addEventListener('click', ()=> showSection('customise'));
+
+  // --- Font dropdown ---
+  const fontCustom = document.getElementById('fontCustom');
+  const fontToggle = fontCustom.querySelector('.cs-toggle');
+  const fontList = fontCustom.querySelector('.cs-list');
+  const fontSelected = document.getElementById('fontSelected');
+  const fontPreview = document.getElementById('fontPreview');
+
+  const fontOptions = [
+    {label:'Inter', value:'"Inter", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial'},
+    {label:'Poppins', value:'"Poppins", system-ui, -apple-system, "Segoe UI", Roboto'},
+    {label:'Montserrat', value:'"Montserrat", system-ui, -apple-system, "Segoe UI", Roboto'},
+    {label:'Roboto Slab', value:'"Roboto Slab", system-ui, -apple-system, "Segoe UI", Roboto'},
+    {label:'Playfair Display', value:'"Playfair Display", Georgia, serif'}
+  ];
+
+  function populateFontList(){
+    fontList.innerHTML = '';
+    fontOptions.forEach((f) => {
+      const it = document.createElement('div');
+      it.className = 'cs-item';
+      it.tabIndex = 0;
+      it.innerHTML = `<div class="cs-preview" style="font-family:${f.value}">Aa</div><div><strong>${f.label}</strong></div>`;
+      it.addEventListener('click', ()=>{
+        document.documentElement.style.setProperty('--app-font', f.value);
+        fontSelected.textContent = `${f.label} (selected)`;
+        fontPreview.style.fontFamily = f.value;
+        fontList.classList.remove('open');
+        fontToggle.setAttribute('aria-expanded','false');
+      });
+      it.addEventListener('keydown', (e)=> { if(e.key === 'Enter'){ e.preventDefault(); it.click(); } });
+      fontList.appendChild(it);
+    });
+  }
+  populateFontList();
+  fontToggle.addEventListener('click', ()=> {
+    const open = fontList.classList.contains('open');
+    fontList.classList.toggle('open', !open);
+    fontToggle.setAttribute('aria-expanded', String(!open));
+    if(!open) {
+      const first = fontList.querySelector('.cs-item');
+      if(first) first.focus();
+    }
+  });
+
+  // --- Controls ---
+  const accentColor = document.getElementById('accentColor');
+  const accent2Color = document.getElementById('accent2Color');
+  const bgSelect = document.getElementById('bgSelect');
+  const fontSizeInput = document.getElementById('fontSize');
+  const fontSizeLabel = document.getElementById('fontSizeLabel');
+  const waveOpacity = document.getElementById('waveOpacity');
+  const bootToggle = document.getElementById('bootToggle');
+
+  accentColor.addEventListener('input', ()=> document.documentElement.style.setProperty('--accent', accentColor.value));
+  accent2Color.addEventListener('input', ()=> document.documentElement.style.setProperty('--accent-2', accent2Color.value));
+  bgSelect.addEventListener('change', ()=>{
+    const v = bgSelect.value;
+    if(v === 'default') document.body.style.background = 'radial-gradient(900px 400px at 10% 10%, rgba(0,212,196,0.02), transparent 6%), radial-gradient(700px 300px at 90% 90%, rgba(255,213,77,0.01), transparent 6%), linear-gradient(180deg,var(--bg-a),var(--bg-b))';
+    else if(v === 'sunset') document.body.style.background = 'radial-gradient(900px 400px at 20% 10%, rgba(255,98,56,0.04), transparent 6%), linear-gradient(180deg,#321428,#6b2f3a)';
+    else if(v === 'purple') document.body.style.background = 'radial-gradient(900px 400px at 80% 80%, rgba(132,80,255,0.03), transparent 6%), linear-gradient(180deg,#0b1020,#2a0f3a)';
+    else if(v === 'teal') document.body.style.background = 'radial-gradient(900px 400px at 12% 18%, rgba(0,212,196,0.04), transparent 6%), linear-gradient(180deg,#031a1a,#072626)';
+  });
+
+  fontSizeInput.addEventListener('input', ()=> {
+    document.documentElement.style.setProperty('--app-font-size', fontSizeInput.value + 'px');
+    fontSizeLabel.textContent = fontSizeInput.value;
+  });
+
+  waveOpacity.addEventListener('input', ()=> {
+    const hw = document.querySelector('.wave-stage');
+    if(hw) hw.style.opacity = (waveOpacity.value/100).toString();
+  });
+
+  // boot toggle
+  bootToggle.addEventListener('click', ()=>{
+    const enabled = bootToggle.classList.toggle('on');
+    const knob = bootToggle.querySelector('.knob');
+    if(knob) knob.style.transform = enabled ? 'translateX(22px)' : 'translateX(0px)';
+    if(!enabled){
+      const bs = document.getElementById('bootScreen');
+      if(bs) bs.style.display = 'none';
+      revealApp();
+    }
+  });
+
+  // boot reveal fallback
+  function revealApp(){ document.querySelector('.app').classList.add('revealed'); document.querySelector('.app').setAttribute('aria-hidden','false'); const el = navItems.find(n => n.dataset.target === active); positionIndicator(el,false); }
+  function finishBoot(){ const bs = document.getElementById('bootScreen'); bs.style.opacity = 0; setTimeout(()=> bs.style.display = 'none',520); revealApp(); }
+  const bootWaterEl = document.getElementById('bootWater');
+  bootWaterEl.addEventListener('animationend', finishBoot, {once:true});
+  setTimeout(()=> { if(!document.querySelector('.app').classList.contains('revealed')) finishBoot(); }, 3600);
+
+  // --- Wave system / words carried by waves ---
+  const clipPathEl = document.getElementById('clipPath');
+  const waveBack = document.getElementById('waveBack');
+  const waveMid  = document.getElementById('waveMid');
+  const waveFront= document.getElementById('waveFront');
+  const wordsGroup = document.getElementById('wordsGroup');
+  const tooltip = document.getElementById('synTooltip');
+
+  const synonyms = [
+    { word: "excellence", def: "The quality of being outstanding or extremely good." },
+    { word: "flawlessness", def: "The state of having no defects or shortcomings." },
+    { word: "impeccability", def: "Freedom from fault or blame; perfect behavior or performance." },
+    { word: "consummation", def: "The point at which something is complete or finalized in a perfect way." },
+    { word: "ideal", def: "Conforming to a standard of perfection or excellence." },
+    { word: "nirvana", def: "A state of perfect happiness and peace, free from suffering." },
+    { word: "exactness", def: "The quality of being exact; precision." },
+    { word: "perfectionism", def: "A refusal to accept any standard short of perfection." },
+    { word: "spotlessness", def: "The state of being utterly clean or pure." },
+    { word: "superiority", def: "The state of being higher in quality or character." },
+    { word: "mastery", def: "Comprehensive knowledge or skill in a subject or accomplishment." },
+    { word: "exquisiteness", def: "Marked by flawless craftsmanship or extreme beauty." }
+  ];
+
+  const W = 1400, H = 200;
+  const components = [
+    { amp: 16, freq: 0.0085, phase: Math.random()*Math.PI*2, speed: 0.6 },
+    { amp: 10, freq: 0.015,  phase: Math.random()*Math.PI*2, speed: 0.9 },
+    { amp: 6,  freq: 0.03,   phase: Math.random()*Math.PI*2, speed: 1.4 }
+  ];
+  let t0 = performance.now();
+
+  function sampleWaveY(x, timeSec){
+    let y = 0;
+    for(const c of components){
+      y += c.amp * Math.sin( (x * c.freq + c.phase) - timeSec * c.speed * 2 * Math.PI );
+    }
+    return y;
+  }
+
+  function buildWavePath(offsetY, verticalScale=1.0, segments=140){
+    let d = '';
+    const now = (performance.now() - t0) / 1000;
+    for(let i=0;i<=segments;i++){
+      const x = (i/segments) * W;
+      const y = offsetY + sampleWaveY(x, now) * verticalScale;
+      if(i===0) d += `M ${x.toFixed(2)} ${y.toFixed(2)} `;
+      else d += `L ${x.toFixed(2)} ${y.toFixed(2)} `;
+    }
+    d += `L ${W} ${H} L 0 ${H} Z`;
+    return d;
+  }
+
+  // Words: each has x, speed(px/sec), bobAmp
+  let words = [];
+  function initWords(){
+    // ensure clipPath set before placing words so they are visible right away
+    clipPathEl.setAttribute('d', buildWavePath(120, 1.0));
+
+    wordsGroup.innerHTML = '';
+    words = [];
+    const margin = 60;
+    synonyms.forEach((s, i) => {
+      const t = document.createElementNS('http://www.w3.org/2000/svg','text');
+      t.classList.add('wave-text');
+      t.textContent = s.word;
+      t.dataset.idx = i;
+      t.setAttribute('tabindex','0');
+
+      // initial x random across width
+      const x = margin + Math.random() * (W - margin*2);
+      // place slightly below surface to ensure visibility inside clip (surface ~120)
+      const initialWaveY = 120 + sampleWaveY(x, (performance.now()-t0)/1000);
+      const y = initialWaveY + 10 + (Math.random()*6 - 3); // +10 pushes it under the water
+      t.setAttribute('x', x.toFixed(2));
+      t.setAttribute('y', y.toFixed(2));
+      t.style.opacity = '0'; // fade-in
+      t.style.transition = 'opacity 600ms ease, transform 180ms ease';
+
+      wordsGroup.appendChild(t);
+
+      // per-word horizontal speed and bob amplitude
+      const speed = (12 + Math.random() * 28) * (Math.random() < 0.5 ? 1 : 0.6); // px/sec
+      const bobAmp = 4 + Math.random() * 8;
+
+      // staggered fade-in to appear individually
+      setTimeout(()=> { t.style.opacity = (0.75 + Math.random()*0.25).toString(); }, 220 + i*220);
+
+      // interactions
+      t.addEventListener('click', (ev)=> {
+        ev.stopPropagation();
+        const idx = Number(t.dataset.idx);
+        if(Number.isFinite(idx)) showDefinitionTooltip(t, synonyms[idx]);
+      });
+      t.addEventListener('keydown', (e)=> {
+        if(e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t.click(); }
+        else if(e.key === 'Escape') hideTooltip();
+      });
+
+      words.push({ el: t, x: x, speed: speed, bobAmp: bobAmp, idx: i });
+    });
+  }
+
+  function updateWords(dtSec){
+    const now = (performance.now() - t0) / 1000;
+    for(const w of words){
+      // move horizontally
+      w.x += w.speed * dtSec;
+      if(w.x > W + 40) w.x = -40;
+      if(w.x < -40) w.x = W + 40;
+      // sample wave and set y slightly below surface so it's submerged
+      const waveY = 120 + sampleWaveY(w.x, now);
+      const bob = Math.sin((w.x * 0.02) + now * 1.6 + w.idx) * (w.bobAmp * 0.6);
+      const finalY = waveY + 8 + bob; // +8 ensures submerged position
+      w.el.setAttribute('x', w.x.toFixed(2));
+      w.el.setAttribute('y', finalY.toFixed(2));
+    }
+  }
+
+  // Tooltip
+  function showDefinitionTooltip(svgEl, syn){
+    const bbox = svgEl.getBoundingClientRect();
+    tooltip.innerHTML = `<strong style="display:block;margin-bottom:6px;color:#dff8ff">${syn.word}</strong><div style="color:#cfeffb;font-size:13px">${syn.def}</div>`;
+    tooltip.style.display = 'block';
+    const left = Math.max(8, Math.min(bbox.left + bbox.width/2 - 160, window.innerWidth - 8 - 320));
+    let top = bbox.top - tooltip.offsetHeight - 10;
+    if(top < 8) top = bbox.bottom + 10;
+    tooltip.style.left = left + 'px';
+    tooltip.style.top = top + 'px';
+    tooltip.setAttribute('aria-hidden','false');
+
+    setTimeout(()=> {
+      const handler = (e) => {
+        if(!tooltip.contains(e.target) && !svgEl.contains(e.target)) {
+          hideTooltip();
+          document.removeEventListener('click', handler);
+        }
+      };
+      document.addEventListener('click', handler);
+    }, 0);
+  }
+  function hideTooltip(){ tooltip.style.display = 'none'; tooltip.setAttribute('aria-hidden','true'); }
+
+  // Animation loop
+  let lastTime = performance.now();
+  function animate(){
+    const now = performance.now();
+    const dt = (now - lastTime) / 1000;
+    lastTime = now;
+
+    // update clip and wave layers
+    clipPathEl.setAttribute('d', buildWavePath(120, 1.0));
+    waveBack.setAttribute('d', buildWavePath(132, 0.6));
+    waveMid.setAttribute('d', buildWavePath(126, 0.85));
+    waveFront.setAttribute('d', buildWavePath(120, 1.0));
+
+    // visual horizontal parallax
+    const timeSec = (now - t0)/1000;
+    waveBack.style.transform = `translateX(${(Math.sin(timeSec * 0.18) * 2).toFixed(2)}px)`;
+    waveMid.style.transform  = `translateX(${(Math.sin(timeSec * 0.34) * 6).toFixed(2)}px)`;
+    waveFront.style.transform = `translateX(${(Math.sin(timeSec * 0.68) * 12).toFixed(2)}px)`;
+
+    // move words
+    updateWords(dt);
+
+    requestAnimationFrame(animate);
+  }
+
+  // Initialize words after building initial clip so they're visible
+  clipPathEl.setAttribute('d', buildWavePath(120,1.0));
+  waveBack.setAttribute('d', buildWavePath(132,0.6));
+  waveMid.setAttribute('d', buildWavePath(126,0.85));
+  waveFront.setAttribute('d', buildWavePath(120,1.0));
+  initWords();
+  lastTime = performance.now();
+  requestAnimationFrame(animate);
+
+  // Responsive: re-init words on resize
+  let rt = null;
+  window.addEventListener('resize', ()=> {
+    clearTimeout(rt);
+    rt = setTimeout(()=> {
+      initWords();
+    }, 220);
+  });
+
+  // hide tooltip on scroll or click elsewhere
+  window.addEventListener('scroll', hideTooltip);
+  document.addEventListener('click', hideTooltip);
+
+  // accessibility focus
+  setTimeout(()=> { const first = document.querySelector('.nav-item'); if(first) first.focus(); }, 300);
+
+  // expose API
+  window.ProjectAdmiral = { showSection, openGame, closeGame };
+
+})();
+</script>
+</body>
+</html>
